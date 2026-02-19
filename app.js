@@ -1,0 +1,1 @@
+console.log('West Theatre Organizer loaded');
