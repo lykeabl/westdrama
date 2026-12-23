@@ -1,0 +1,14 @@
+{
+  "name": "westdrama",
+  "private": true,
+  "type": "module",
+  "description": "West Anchorage High School Theatre website",
+  "scripts": {
+    "build": "node build.mjs",
+    "preview": "PREVIEW=1 node build.mjs",
+    "dev": "node build.mjs && npx wrangler dev",
+    "deploy": "node build.mjs && npx wrangler deploy",
+    "import-photos": "node tools/import-wordpress.mjs"
+  },
+  "engines": { "node": ">=18" }
+}

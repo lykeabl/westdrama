@@ -1,13 +1,10 @@
 # Copies the old westdrama.org WordPress uploads into this repo and makes web-sized copies.
-# Runs when the importer changes, or by hand: Actions > Import from WordPress > Run workflow.
+# Runs only by hand: Actions > Import from WordPress > Run workflow.
+# Note: on Dec 22, 2026 the old site's WordPress REST API answered GitHub's servers with
+# "403 Forbidden", so this only works once that block is lifted (see README, "Bringing over photos").
 name: Import from WordPress
 on:
   workflow_dispatch:
-  push:
-    branches: [new-site]
-    paths:
-      - tools/import-wordpress.mjs
-      - .github/workflows/import-wordpress.yml
 permissions:
   contents: write
 concurrency: import-wordpress

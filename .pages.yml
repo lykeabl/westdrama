@@ -1,0 +1,61 @@
+# Pages CMS (https://pagescms.org): a free web editor for this repo. Sign in with GitHub,
+# pick lykeabl/westdrama, and students can edit shows, news and pages with forms.
+media:
+  input: public/media/shows
+  output: /media/shows
+content:
+  - name: shows
+    label: Shows and camps
+    type: collection
+    path: content/shows
+    view:
+      fields: [title, season, year]
+    fields:
+      - { name: title, label: Title, type: string, required: true }
+      - { name: kind, label: Type (Musical, Play, Camp…), type: string }
+      - { name: season, label: Season (like 2026-27), type: string }
+      - { name: year, label: Year (past shows without dates), type: number }
+      - { name: summary, label: One-line summary, type: text }
+      - { name: by, label: Writers, type: string }
+      - { name: license, label: Licensing line, type: text }
+      - { name: runtime, label: Running time (minutes), type: number }
+      - { name: audience, label: Audience, type: string }
+      - { name: tickets, label: Ticket link (blank = main ticket site), type: string }
+      - { name: poster, label: Poster (tall), type: image }
+      - { name: hero, label: Wide banner image, type: image }
+      - { name: poster_alt, label: Poster description (for screen readers), type: string }
+      - name: performances
+        label: Performances
+        type: object
+        list: true
+        fields:
+          - { name: date, label: Date, type: date }
+          - { name: time, label: Start time (24h, like 19:00), type: string }
+          - { name: end, label: End time (camps), type: string }
+          - { name: note, label: Note (Matinee, Opening night…), type: string }
+          - { name: sold_out, label: Sold out, type: boolean }
+      - { name: gallery, label: Photos, type: image, list: true }
+      - { name: body, label: Story and details, type: rich-text }
+  - name: news
+    label: News posts
+    type: collection
+    path: content/news
+    filename: "{year}-{month}-{day}-{primary}.md"
+    fields:
+      - { name: title, label: Title, type: string, required: true }
+      - { name: date, label: Date, type: date }
+      - { name: image, label: Image, type: image }
+      - { name: body, label: Post, type: rich-text }
+  - name: pages
+    label: Pages
+    type: collection
+    path: content/pages
+    fields:
+      - { name: title, label: Title, type: string }
+      - { name: description, label: Search description, type: text }
+      - { name: body, label: Page, type: rich-text }
+  - name: site
+    label: Site settings
+    type: file
+    path: content/site.yml
+    format: yaml-frontmatter

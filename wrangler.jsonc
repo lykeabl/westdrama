@@ -1,0 +1,21 @@
+// westdrama.org on Cloudflare Workers (static files + a tiny redirect worker).
+// Workers Builds: build command "node build.mjs", deploy command "npx wrangler deploy".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "westdrama",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+    // Only old-style addresses need the worker; real pages never wake it up.
+    "run_worker_first": ["/", "/index.php", "/feed", "/feed/", "/wp-content/*", "/wp-admin/*", "/wp-login.php"]
+  },
+  "workers_dev": true,
+  "preview_urls": true,
+  // Turn on once the domain is on Cloudflare (see README, "Moving the domain"):
+  // "routes": [{ "pattern": "westdrama.org", "custom_domain": true }, { "pattern": "www.westdrama.org", "custom_domain": true }],
+  "observability": { "enabled": true }
+}

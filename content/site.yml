@@ -1,0 +1,46 @@
+# Site-wide settings. Change a line, save, and the site rebuilds.
+name: West Anchorage High School Theatre
+short_name: West High Theatre
+tagline: Booster Club Website
+troupe: Thespian Troupe #700
+url: https://westdrama.org
+description: West Anchorage High School Theatre in Anchorage, Alaska. Musicals, plays and camps at the historic West High Auditorium, home of Thespian Troupe #700, the oldest Thespian troupe in Alaska.
+timezone: America/Anchorage
+email: wahstheatre@gmail.com
+tickets_url: https://westdrama.booktix.com/
+donate_url: https://westdrama.booktix.com/dept/drama/donations/rockstar
+google_calendar_id: wahstheatre@gmail.com
+facebook: https://www.facebook.com/groups/WestHighTheatre/
+award:
+  text: 2022 NFHS Performing Arts School of Excellence
+  url: https://www.nfhs.org/articles/west-anchorage-alaska-high-school-named-2022-nfhs-performing-arts-school-of-excellence/
+venue:
+  name: West High Auditorium
+  also_known_as: the historic Anchorage High School Auditorium
+  street: 1700 Hillcrest Drive
+  city: Anchorage
+  region: AK
+  postal: "99517"
+  country: US
+# Ticket notes shown on every show page and the Tickets page
+ticket_notes:
+  - Buy online or at the door (cash, check or credit).
+  - Free for First Responders and Anchorage School District staff.
+  - Children under 5 are free.
+# The menu, in order. "url" can be a page on this site or a full web address.
+menu:
+  - label: Home
+    url: /
+  - label: Tickets
+    url: /tickets/
+  - label: Our Season
+    url: /season/
+  - label: Audition
+    url: /auditions/
+  - label: Schedule
+    url: /calendar/
+  - label: Parents
+    url: /parents/
+  - label: Donate!
+    url: https://westdrama.booktix.com/dept/drama/donations/rockstar
+    button: true
