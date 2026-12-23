@@ -1,4 +1,19 @@
-# westdrama.org, rebuilt
+# westdrama.org, rebuilt (design-forward version)
+
+> **This is the `design-forward` branch:** a second, bolder look for the same site. It uses the very same
+> `content/` files as the faithful rebuild on the `new-site` branch, so either design can go live and
+> edits to shows, news and pages carry over. Only `build.mjs` (the templates), `assets/site.css`,
+> `assets/site.js`, `public/fonts/` and `public/media/placeholders/` differ.
+>
+> What's different here: a full-screen hero that opens with a curtain, the show title set huge in
+> Abril Fatface over the show's own colours, a scrolling marquee, performances as tear-off ticket stubs,
+> the season as a numbered playbill index with poster peeks, a ticket bar that follows you down a
+> show page, a playbill "title page" for credits, posters that lean toward the pointer, and scroll reveals.
+> All motion stops for people who turn on Reduce Motion.
+>
+> `public/media/placeholders/` holds stand-in poster art (an unchosen As You Like It poster idea) so the
+> design can be judged with a picture. Delete a file there and the drawn poster comes back; a real
+> `poster:` in the show's file always wins.
 
 The West Anchorage High School Theatre website, rebuilt as a fast static site for Cloudflare.
 Same pages, same menu, same words and look as the WordPress site, with more for people coming to shows.
@@ -26,7 +41,7 @@ Same pages, same menu, same words and look as the WordPress site, with more for 
 | A show or camp | `content/shows/<year>-<name>.md` |
 | News | `content/news/<date>-<name>.md` |
 | Home welcome text, Auditions, Parents | `content/pages/*.md` |
-| Colours and type | `assets/site.css` (the variables at the top) |
+| Colours and type | `assets/site.css` (the variables at the top; fonts in `public/fonts/`) |
 
 ### Adding a show
 

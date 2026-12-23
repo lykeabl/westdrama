@@ -1,3 +1,6 @@
+// Design-forward version of westdrama.org (branch design-forward). Same content/ files as the
+// faithful rebuild on branch new-site; only the templates, styles and script differ.
+//
 // Builds the whole site into dist/ from the files in content/ and public/.
 //
 //   node build.mjs              build for westdrama.org
@@ -84,9 +87,14 @@ function imageSize(file) {
 }
 const have = (src) => src && !/^https?:/.test(src) && existsSync(join("public", src));
 const thumbOf = (src) => src.replace(/\.\w+$/, ".thumb.webp");
+// Stand-in art while a show has no real poster yet: public/media/placeholders/<show file name>.webp
+// (unchosen poster ideas, so the design can be judged with pictures; delete the file to go back to a drawn poster).
+const placeholder = (s) => (s && have(`/media/placeholders/${s.slug}.webp`) ? `/media/placeholders/${s.slug}.webp` : null);
+const posterOf = (s) => (have(s.poster) ? s.poster : placeholder(s));
 
 // A picture if the file is here, otherwise a poster drawn from the show's title and colours.
 function picture(src, alt, { cls = "", eager = false, sizes = "100vw", show, vt } = {}) {
+  if (!have(src) && show && placeholder(show)) { if (src) warnings.push(`missing image: ${src}`); src = placeholder(show); }
   const style = vt ? ` style="view-transition-name:${vt}"` : "";
   if (have(src)) {
     const wh = imageSize(join("public", src));
@@ -145,14 +153,20 @@ const assetName = async (src, name, ext) => {
 const cssAsset = await assetName("assets/site.css", "site", "css");
 const jsAsset = await assetName("assets/site.js", "site", "js");
 const CSS = cssAsset.path, JS = jsAsset.path;
+const seasonLabel = (s) => String(s || "").replace(/-(\d\d)$/, "–20$1");
+const showVars = (s) => `--a:${(s?.colors || [])[0] || "#1d1a16"};--b:${(s?.colors || [])[1] || "#e8702a"}`;
+const firstUpcoming = (s) => s?.perfs.find((p) => p.end >= todayAK);
+
 function layout({ title, description = site.description, path, image, body, jsonld = [], bodyClass = "" }) {
   const full = title === site.name ? title : `${title} · ${site.short_name}`;
   const img = image && have(image) ? abs(image) : abs("/og.png");
-  const nav = site.menu.map((m) => {
+  const nav = site.menu.filter((m) => !m.button).map((m) => {
     const here = m.url === path || (m.url !== "/" && path.startsWith(m.url));
     const ext = /^https?:/.test(m.url);
-    return `<li><a href="${m.url}"${here ? ' aria-current="page"' : ""}${m.button ? ' class="btn small"' : ""}${ext ? ' rel="noopener"' : ""}>${esc(m.label)}</a></li>`;
+    return `<li><a href="${m.url}"${here ? ' aria-current="page"' : ""}${ext ? ' rel="noopener"' : ""}>${esc(m.label)}</a></li>`;
   }).join("");
+  const donate = site.menu.find((m) => m.button);
+  const nextPerf = next && next.upcoming ? firstUpcoming(next) : null;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -161,7 +175,7 @@ function layout({ title, description = site.description, path, image, body, json
 <title>${esc(full)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${abs(path)}">
-<meta name="theme-color" content="#0e0e10">
+<meta name="theme-color" content="#0f0d0b">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(site.name)}">
 <meta property="og:title" content="${esc(title)}">
@@ -174,6 +188,8 @@ function layout({ title, description = site.description, path, image, body, json
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="${esc(site.short_name)} news" href="/news/feed.xml">
 <link rel="alternate" type="text/calendar" title="${esc(site.short_name)} shows" href="/calendar.ics">
+<link rel="preload" href="/fonts/AbrilFatface-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/BebasNeue-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${CSS}">
 <script src="${JS}" defer></script>
 ${jsonld.map((j) => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("\n")}
@@ -182,28 +198,32 @@ ${jsonld.map((j) => `<script type="application/ld+json">${JSON.stringify(j).repl
 <body class="${bodyClass}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <a class="brand" href="/"><img src="/logo-mark.svg" alt="" width="40" height="40"><span><b>${esc(site.name)}</b><small>${esc(site.tagline)}</small></span></a>
-  <details class="menu"><summary aria-label="Menu"><span></span></summary><nav aria-label="Main"><ul>${nav}</ul></nav></details>
+  <a class="wordmark" href="/" aria-label="${esc(site.name)}, home"><b>West&nbsp;Drama</b><small>West High Theatre · Troupe 700</small></a>
+  ${nextPerf ? `<a class="status" href="${next.url}" data-status="${nextPerf.start.getTime()}" data-title="${esc(next.title)}"><span class="dot" aria-hidden="true"></span><span class="status-text">${esc(next.title)} · opens ${shortDate(nextPerf.start)}</span></a>` : ""}
+  <nav class="nav" aria-label="Main"><ul>${nav}</ul></nav>
+  <div class="top-cta">${donate ? `<a class="link-donate" href="${donate.url}" rel="noopener">${esc(donate.label.replace(/!$/, ""))}</a>` : ""}<a class="btn gold" href="/tickets/">Tickets</a></div>
+  <details class="menu"><summary aria-label="Menu"><span></span></summary><nav aria-label="Main (mobile)"><ul>${nav}${donate ? `<li><a href="${donate.url}" rel="noopener">${esc(donate.label)}</a></li>` : ""}<li><a href="/tickets/">Tickets</a></li></ul></nav></details>
 </header>
 <main id="main">
 ${body}
 </main>
 <footer class="foot">
-  <div class="wrap cols">
-    <div><p class="brand-foot"><b>${esc(site.name)}</b><br>${esc(site.troupe)}, the oldest Thespian troupe in Alaska</p>
-    <p><a href="${site.award.url}" rel="noopener">${esc(site.award.text)}</a></p></div>
-    <div><p><b>${esc(site.venue.name)}</b><br>${esc(site.venue.street)}<br>${esc(site.venue.city)}, ${esc(site.venue.region)} ${esc(site.venue.postal)}</p>
-    <p><a href="${mapUrl()}" rel="noopener">Map and directions</a></p></div>
-    <div><ul class="plain"><li><a href="/tickets/">Tickets</a></li><li><a href="/calendar/">Calendar</a></li><li><a href="/past-shows/">Past shows</a></li><li><a href="/news/">News</a></li><li><a href="${site.facebook}" rel="noopener">Facebook group</a></li><li><a href="${site.donate_url}" rel="noopener">Donate</a></li></ul></div>
+  <div class="wrap foot-cols">
+    <div><p class="eyebrow">Find us</p><p><b>${esc(site.venue.name)}</b><br>${esc(site.venue.street)}<br>${esc(site.venue.city)}, ${esc(site.venue.region)} ${esc(site.venue.postal)}</p><p><a href="${mapUrl()}" rel="noopener">Map and directions</a></p></div>
+    <div><p class="eyebrow">Get involved</p><ul class="plain"><li><a href="/auditions/">Audition</a></li><li><a href="/parents/">Booster Club</a></li><li><a href="${site.donate_url}" rel="noopener">Donate</a></li><li><a href="${site.facebook}" rel="noopener">Facebook group</a></li></ul></div>
+    <div><p class="eyebrow">Stay in the loop</p><ul class="plain"><li><a href="/calendar/">Subscribe to the season calendar</a></li><li><a href="/news/">News</a></li><li><a href="/past-shows/">Past shows</a></li><li><a href="mailto:${site.email}">${esc(site.email)}</a></li></ul></div>
+    <div><p class="eyebrow">Honors</p><p>${esc(site.troupe)}, the oldest Thespian troupe in Alaska.</p><p><a href="${site.award.url}" rel="noopener">${esc(site.award.text)}</a></p></div>
   </div>
-  <p class="wrap fine">Copyright © West High Theatre ${new Date().getFullYear()}</p>
+  <p class="giant" aria-hidden="true">West Drama</p>
+  <p class="wrap fine">Copyright © West High Theatre ${new Date().getFullYear()} · ${esc(site.tagline)}</p>
 </footer>
 </body>
 </html>
 `;
 }
 const mapUrl = () => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${site.venue.name}, ${site.venue.street}, ${site.venue.city}, ${site.venue.region} ${site.venue.postal}`)}`;
-const heading = (ghost, h, level = 2) => `<div class="heading"><p class="ghost" aria-hidden="true">${esc(ghost)}</p><p class="kicker">${esc(ghost)}</p><h${level}>${h}</h${level}></div>`;
+// Section title: a numbered act label, then a big display heading.
+const heading = (label, h, level = 2, num = "") => `<header class="sec-head">${num ? `<span class="act" aria-hidden="true">${esc(num)}</span>` : ""}<p class="eyebrow">${esc(label)}</p><h${level}>${h}</h${level}></header>`;
 
 const place = () => ({
   "@type": "Place", name: site.venue.name,
@@ -212,6 +232,7 @@ const place = () => ({
 const org = () => ({ "@type": "PerformingGroup", name: site.name, url: site.url, sameAs: [site.facebook] });
 
 function eventsLd(s) {
+  const img = posterOf(s);
   return s.perfs.map((p) => ({
     "@context": "https://schema.org",
     "@type": s.camp ? "Event" : "TheaterEvent",
@@ -220,9 +241,9 @@ function eventsLd(s) {
     startDate: p.startIso, endDate: iso(p.date, fmt(p.end, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })),
     eventStatus: p.cancelled ? "https://schema.org/EventCancelled" : "https://schema.org/EventScheduled",
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
-    location: place(), image: [abs(have(s.poster) ? s.poster : "/og.png")],
+    location: place(), image: [abs(img || "/og.png")],
     url: abs(s.url), organizer: org(), performer: org(),
-    offers: { "@type": "Offer", url: s.tickets, availability: p.sold_out ? "https://schema.org/SoldOut" : "https://schema.org/InStock", validFrom: `${String(s.perfs[0].date)}T00:00:00${offset(s.perfs[0].date)}`.replace(/^(\d{4})/, (y) => y) },
+    offers: { "@type": "Offer", url: s.tickets, availability: p.sold_out ? "https://schema.org/SoldOut" : "https://schema.org/InStock", validFrom: `${String(s.perfs[0].date)}T00:00:00${offset(s.perfs[0].date)}` },
   }));
 }
 
@@ -231,132 +252,181 @@ function googleCal(s, p) {
   return `https://calendar.google.com/calendar/render?${q}`;
 }
 
-function perfRow(s, p, { withShow = false } = {}) {
+// One performance as a ticket stub: date on the stub, details and actions on the ticket.
+function stub(s, p, { withShow = false } = {}) {
   const label = s.camp ? `${clock(p.start)}–${clock(p.end)}` : clock(p.start);
-  const nowMs = Date.now();
-  return `<li class="perf${p.sold_out ? " sold" : ""}" data-start="${p.start.getTime()}" data-end="${p.end.getTime()}">
-  <time class="cal" datetime="${p.startIso}"><span>${fmt(p.start, { month: "short" })}</span><b>${fmt(p.start, { day: "numeric" })}</b><span>${fmt(p.start, { weekday: "short" })}</span></time>
-  <div class="perf-info">${withShow ? `<a class="perf-show" href="${s.url}">${esc(s.title)}</a>` : ""}<span class="perf-time">${dayName(p.start)} at ${label}</span>${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}<span class="tag live" hidden></span></div>
-  <div class="perf-actions">
-    ${p.sold_out ? `<span class="tag">Sold out</span>` : `<a class="btn small buy" href="${s.tickets}" rel="noopener">${esc(s.tickets_label || "Tickets")}</a>`}
+  return `<li class="stub${p.sold_out ? " sold" : ""}" data-start="${p.start.getTime()}" data-end="${p.end.getTime()}" style="${showVars(s)}">
+  <time class="stub-date" datetime="${p.startIso}"><span>${fmt(p.start, { weekday: "short" })}</span><b>${fmt(p.start, { day: "numeric" })}</b><span>${fmt(p.start, { month: "short" })}</span></time>
+  <div class="stub-body">
+    ${withShow ? `<a class="stub-show" href="${s.url}">${esc(s.title)}</a>` : ""}
+    <p class="stub-time">${dayName(p.start)} · ${label}</p>
+    <p class="stub-tags">${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}<span class="tag live" hidden></span></p>
+  </div>
+  <div class="stub-actions">
+    ${p.sold_out ? `<span class="tag">Sold out</span>` : `<a class="btn small" href="${s.tickets}" rel="noopener">${esc(s.tickets_label || "Tickets")}<span class="sr"> for ${esc(s.title)}, ${dayName(p.start)} ${shortDate(p.start)} at ${label}</span></a>`}
     <details class="addcal"><summary>Add to calendar</summary><div><a href="${googleCal(s, p)}" rel="noopener">Google Calendar</a><a href="${s.url}calendar.ics">Apple or Outlook (.ics)</a></div></details>
   </div>
 </li>`;
 }
 
-function card(s, { vt = true } = {}) {
-  return `<a class="card" href="${s.url}">
-  ${picture(s.poster, s.poster_alt || s.title, { cls: "poster", sizes: "(max-width: 600px) 50vw, 300px", show: s, vt: vt ? `poster-${s.slug}` : null })}
-  <span class="card-text"><b>${esc(s.title)}</b><small>${esc(s.when)}</small></span>
-</a>`;
+function poster(s, opts = {}) {
+  return picture(s.poster, s.poster_alt || s.title, { show: s, ...opts });
 }
 
 // ---------- pages ----------
 const out = new Map(); // path -> html or Buffer/string for other files
-
 function page(path, opts) { out.set(path, layout({ ...opts, path })); }
+const notes = () => `<ul class="notes">${(site.ticket_notes || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
+const marquee = (items) => {
+  const run = items.map((t) => `<span>${esc(t)}</span><i aria-hidden="true">✦</i>`).join("");
+  return `<div class="marquee"><p class="sr">${esc(items.join(". "))}</p><div class="marquee-track" aria-hidden="true"><div>${run}</div><div>${run}</div></div></div>`;
+};
+const titleLines = (t) => {
+  const w = t.split(" ");
+  if (w.length < 3) return esc(t);
+  const half = Math.ceil(w.length / 2);
+  return `<span>${esc(w.slice(0, half).join(" "))}</span> <span>${esc(w.slice(half).join(" "))}</span>`;
+};
 
 // Home
 {
   const n = next;
-  const firstUp = n?.perfs.find((p) => p.end >= todayAK) || n?.perfs[0];
-  const hero = n ? `<section class="hero" style="--a:${(n.colors || [])[0] || "#222"};--b:${(n.colors || [])[1] || "#f7941d"}">
-  <div class="hero-media">${picture(n.hero || n.poster, n.poster_alt || n.title, { cls: "hero-img", eager: true, show: n })}</div>
-  <div class="hero-text wrap">
-    <p class="eyebrow">${n.upcoming ? "Our next event" : "Most recent"}</p>
-    <h1>${esc(n.title)}</h1>
-    <p class="hero-when">${esc(n.when)} · ${esc(site.venue.name)}</p>
-    ${firstUp && n.upcoming ? `<div class="countdown" data-countdown="${firstUp.start.getTime()}" aria-live="off"><span><b data-d>–</b>Days</span><span><b data-h>–</b>Hrs</span><span><b data-m>–</b>Mins</span><span><b data-s>–</b>Secs</span></div>` : ""}
-    <p class="actions">${n.upcoming ? `<a class="btn" href="${n.tickets}" rel="noopener">Buy Tickets Now!</a>` : ""}<a class="btn ghost-btn" href="${n.url}">Learn More</a></p>
+  const firstUp = n?.upcoming ? firstUpcoming(n) : null;
+  const hero = n ? `<section class="curtain" style="${showVars(n)}">
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="wrap curtain-grid">
+    <div class="curtain-text">
+      <p class="eyebrow">${n.upcoming ? "Up next on the West stage" : "Most recently"} · ${esc(n.kind || "")}</p>
+      <h1 class="marquee-title">${titleLines(n.title)}</h1>
+      <p class="billing">${esc(n.by || "")}</p>
+      <p class="when"><b>${esc(n.when)}</b><span>${esc(site.venue.name)}</span></p>
+      ${firstUp ? `<div class="countdown" data-countdown="${firstUp.start.getTime()}" role="timer" aria-label="Time until opening night"><span><b data-d>–</b>days</span><span><b data-h>–</b>hrs</span><span><b data-m>–</b>min</span><span><b data-s>–</b>sec</span></div>` : ""}
+      <p class="actions">${n.upcoming ? `<a class="btn gold big" href="${n.tickets}" rel="noopener">Get tickets</a>` : ""}<a class="btn line" href="${n.url}">About the show</a></p>
+    </div>
+    <a class="curtain-poster" href="${n.url}" tabindex="-1" aria-hidden="true"><span class="tilt">${poster(n, { cls: "poster", eager: true, sizes: "(max-width: 800px) 70vw, 440px", vt: `poster-${n.slug}` })}</span></a>
   </div>
-</section>` : "";
-  const latest = news.slice(0, 3).map((x) => `<article class="post"><h3><a href="${x.url}">${esc(x.title)}</a></h3><p>${esc(plain(x.body.split("\n\n")[0]))}</p><time datetime="${x.date}">${longDate(new Date(x.date + "T12:00:00Z"))}</time></article>`).join("");
-  const body = `${hero}
-<section class="band"><div class="wrap">${heading("Our Season", esc(seasonName.replace(/-(\d\d)$/, "–20$1")))}
-  <div class="grid cards">${season.map((s) => card(s)).join("")}</div>
-  <p class="center"><a class="btn ghost-btn" href="/season/">The full season</a> <a class="btn ghost-btn" href="/calendar/">Calendar</a></p></div></section>
-<section class="band alt"><div class="wrap">${heading("Latest Posts", "What's new with West High Theatre Club?")}<div class="grid posts">${latest}</div></div></section>
-<section class="band"><div class="wrap narrow prose">${md(pages.home?.body || "")}</div></section>
-<section class="band alt"><div class="wrap">${heading("Past Shows", "Check out our past shows!")}
-  <div class="strip">${past.slice(0, 8).map((s) => card(s, { vt: false })).join("")}</div>
-  <p class="center"><a class="btn ghost-btn" href="/past-shows/">West Theater Archive</a></p></div></section>`;
+</section>
+${n.upcoming ? marquee([n.title, n.when, site.venue.name, n.kind || "", "Tickets on sale now"].filter(Boolean)) : ""}` : "";
+
+  const nights = n?.upcoming ? `<section class="sec ink"><div class="wrap">${heading("Pick your night", "Performances", 2, "I")}
+  <ol class="stubs">${n.perfs.filter((p) => p.end >= todayAK).map((p) => stub(n, p)).join("")}</ol>${notes()}</div></section>` : "";
+
+  const lineup = `<section class="sec paper"><div class="wrap">${heading(`The ${seasonLabel(seasonName)} season`, "On the program", 2, "II")}
+  <ol class="index">${season.map((s, i) => `<li class="index-row${s.upcoming ? "" : " done"}" style="${showVars(s)}">
+    <a href="${s.url}"><span class="index-no">${String(i + 1).padStart(2, "0")}</span><span class="index-title">${esc(s.title)}</span><span class="index-kind">${esc(s.kind || "")}</span><span class="index-when">${esc(s.when)}</span><span class="index-peek" aria-hidden="true">${poster(s, { cls: "poster", sizes: "220px" })}</span></a>
+  </li>`).join("")}</ol>
+  <p class="actions"><a class="btn dark" href="/season/">The full season</a><a class="btn line-dark" href="/calendar/">Subscribe to the calendar</a></p></div></section>`;
+
+  const welcome = pages.home?.body || "";
+  const pull = (welcome.match(/we think it offers the best high school theatrical experience in the State of Alaska/i) || [])[0];
+  const about = `<section class="sec ink about"><div class="wrap about-grid">
+  ${pull ? `<blockquote class="pull"><p>“${esc(pull[0].toUpperCase() + pull.slice(1))}.”</p></blockquote>` : ""}
+  <div class="prose">${md(welcome)}</div></div></section>`;
+
+  const latest = `<section class="sec paper"><div class="wrap">${heading("From the callboard", "Latest news", 2, "III")}
+  <div class="news">${news.slice(0, 3).map((x) => `<article class="news-item"><time datetime="${x.date}"><b>${fmt(new Date(x.date + "T12:00:00Z"), { day: "numeric" })}</b>${fmt(new Date(x.date + "T12:00:00Z"), { month: "short", year: "numeric" })}</time><h3><a href="${x.url}">${esc(x.title)}</a></h3><p>${esc(plain(x.body.split("\n\n")[0]))}</p></article>`).join("")}</div></div></section>`;
+
+  const archive = `<section class="sec ink"><div class="wrap">${heading("Curtain calls", "Past shows", 2, "IV")}</div>
+  <div class="wall" tabindex="0" aria-label="Past shows, scroll sideways">${past.slice(0, 10).map((s) => `<a class="wall-item" href="${s.url}">${poster(s, { cls: "poster", sizes: "240px" })}<span><b>${esc(s.title)}</b><small>${s.year}</small></span></a>`).join("")}</div>
+  <div class="wrap"><p class="actions"><a class="btn line" href="/past-shows/">The West Theater Archive</a></p></div></section>`;
+
   page("/", {
-    title: site.name, image: next?.hero || next?.poster, body, bodyClass: "home",
+    title: site.name, image: next ? posterOf(next) : null, body: hero + nights + lineup + about + latest + archive, bodyClass: "home",
     jsonld: [{ "@context": "https://schema.org", ...org(), description: site.description, location: place() }, ...upcoming.flatMap(eventsLd)],
   });
 }
 
 // Show pages
 for (const s of shows) {
-  const perfs = s.perfs.length ? `<section class="block" id="dates"><h2>${s.camp ? "Date" : "Performances"}</h2><ul class="perfs">${s.perfs.map((p) => perfRow(s, p)).join("")}</ul>
-    ${s.upcoming ? `<ul class="notes">${(site.ticket_notes || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}</section>` : "";
+  const live = s.perfs.filter((p) => p.end >= todayAK);
+  const perfs = s.perfs.length ? `<section class="sec ink" id="dates"><div class="wrap">${heading(s.upcoming ? "Pick your night" : "It played", s.camp ? "Date" : "Performances", 2)}
+    <ol class="stubs">${s.perfs.map((p) => stub(s, p)).join("")}</ol>${s.upcoming ? notes() : ""}</div></section>` : "";
   const facts = [
-    s.kind && ["Type", s.kind], s.by && ["By", s.by], s.based_on && ["Based on", s.based_on],
-    s.runtime && ["Running time", `About ${s.runtime} minutes${s.intermission === false ? ", no intermission" : ""}`],
-    s.audience && ["Audience", s.audience], s.perfs.length && ["Where", `${site.venue.name}`],
+    s.kind && ["Type", s.kind], s.runtime && ["Running time", `About ${s.runtime} minutes${s.intermission === false ? ", no intermission" : ""}`],
+    s.audience && ["Audience", s.audience], s.perfs.length && ["Where", site.venue.name],
   ].filter(Boolean);
   const gallery = (s.gallery || []).filter((g) => have(g));
   (s.gallery || []).filter((g) => !have(g)).forEach((g) => warnings.push(`missing image: ${g}`));
   const folder = join("public/media/shows", s.slug);
   if (existsSync(folder)) for (const f of (await readdir(folder)).sort()) if (/\.(jpe?g|png|webp)$/i.test(f) && !f.includes(".thumb.")) gallery.push(`/media/shows/${s.slug}/${f}`);
-  const galleryHtml = gallery.length ? `<section class="block" id="photos"><h2>Photos</h2><div class="gallery">${gallery.map((g, i) => `<a href="${g}" class="shot" data-i="${i}">${picture(have(thumbOf(g)) ? thumbOf(g) : g, `${s.title} photo ${i + 1}`, { sizes: "(max-width: 600px) 50vw, 25vw" })}</a>`).join("")}</div></section>` : "";
-  const body = `<article class="show">
-<header class="show-head" style="--a:${(s.colors || [])[0] || "#222"};--b:${(s.colors || [])[1] || "#f7941d"}">
+  const galleryHtml = gallery.length ? `<section class="sec ink" id="photos"><div class="wrap">${heading("From the production", "Photos", 2)}<div class="gallery">${gallery.map((g, i) => `<a href="${g}" class="shot" data-i="${i}">${picture(have(thumbOf(g)) ? thumbOf(g) : g, `${s.title} photo ${i + 1}`, { sizes: "(max-width: 600px) 50vw, 25vw" })}</a>`).join("")}</div></div></section>` : "";
+  const titlePage = (s.by || s.based_on || s.license) ? `<div class="titlepage">
+      <p class="tp-presents">West Anchorage High School Theatre presents</p>
+      <p class="tp-title">${esc(s.title)}</p>
+      ${s.by ? s.by.split(/(?<=\.)\s+/).map((l) => `<p class="tp-line">${esc(l.replace(/\.$/, ""))}</p>`).join("") : ""}
+      ${s.based_on ? `<p class="tp-line">Based on ${esc(s.based_on)}</p>` : ""}
+      ${s.license ? `<p class="tp-fine">${esc(s.license)}</p>` : ""}
+    </div>` : "";
+  const nextP = live[0];
+  const body = `<article class="show" style="${showVars(s)}">
+<header class="show-hero">
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="wrap show-grid">
-    ${picture(s.poster, s.poster_alt || s.title, { cls: "poster big", eager: true, sizes: "(max-width: 700px) 80vw, 420px", show: s, vt: `poster-${s.slug}` })}
-    <div>
-      <p class="eyebrow">${esc(s.kind || "")}${s.season ? ` · ${esc(s.season.replace(/-(\d\d)$/, "–20$1"))} season` : ""}</p>
-      <h1>${esc(s.title)}</h1>
-      <p class="hero-when">${esc(s.when)}${s.perfs.length ? ` · ${esc(site.venue.name)}` : ""}</p>
+    <div class="show-text">
+      <p class="eyebrow">${esc(s.kind || "")}${s.season ? ` · ${esc(seasonLabel(s.season))} season` : ` · ${s.year}`}</p>
+      <h1 class="marquee-title">${titleLines(s.title)}</h1>
+      <p class="when"><b>${esc(s.when)}</b>${s.perfs.length ? `<span>${esc(site.venue.name)}</span>` : ""}</p>
       ${s.summary ? `<p class="lede">${inline(esc(s.summary))}</p>` : ""}
-      <p class="actions">${s.upcoming ? `<a class="btn" href="${s.tickets}" rel="noopener">${s.camp ? "Register" : "Buy Tickets"}</a><a class="btn ghost-btn" href="#dates">Dates and times</a>` : ""}<button class="btn ghost-btn" type="button" data-share="${abs(s.url)}" data-title="${esc(s.title)}">Share</button></p>
+      <p class="actions">${s.upcoming ? `<a class="btn gold big" href="${s.tickets}" rel="noopener">${s.camp ? "Register" : "Get tickets"}</a><a class="btn line" href="#dates">Dates and times</a>` : ""}<button class="btn line" type="button" data-share="${abs(s.url)}" data-title="${esc(s.title)}">Share</button></p>
     </div>
+    <div class="show-poster"><span class="tilt">${poster(s, { cls: "poster", eager: true, sizes: "(max-width: 800px) 75vw, 460px", vt: `poster-${s.slug}` })}</span></div>
   </div>
 </header>
-<div class="wrap show-body">
-  <div class="prose">${md(s.body)}${s.accolade ? `<p class="accolade">${s.accolade_url ? `<a href="${s.accolade_url}" rel="noopener">${esc(s.accolade)}</a>` : esc(s.accolade)}</p>` : ""}</div>
-  <aside class="facts">${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}${s.license ? `<p class="license">${esc(s.license)}</p>` : ""}</aside>
-</div>
-<div class="wrap">${perfs}${galleryHtml}</div>
+<section class="sec paper"><div class="wrap story">
+  <div class="prose dropcap">${md(s.body)}${s.accolade ? `<p class="accolade">${s.accolade_url ? `<a href="${s.accolade_url}" rel="noopener">${esc(s.accolade)}</a>` : esc(s.accolade)}</p>` : ""}</div>
+  <aside class="facts">${titlePage}${facts.length ? `<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}</aside>
+</div></section>
+${perfs}${galleryHtml}
 </article>
+${s.upcoming && nextP ? `<div class="ticketbar" style="${showVars(s)}" hidden><p><b>${esc(s.title)}</b><span>Next: ${dayName(nextP.start)}, ${shortDate(nextP.start)} · ${clock(nextP.start)}</span></p><a class="btn gold" href="${s.tickets}" rel="noopener">${s.camp ? "Register" : "Tickets"}</a></div>` : ""}
 <dialog class="lightbox" aria-label="Photos"><button class="lb-close" type="button" aria-label="Close">×</button><div class="lb-track"></div><button class="lb-prev" type="button" aria-label="Previous photo">‹</button><button class="lb-next" type="button" aria-label="Next photo">›</button></dialog>`;
-  page(s.url, { title: s.title, description: plain(s.summary || s.body.split("\n\n")[0]) || `${s.title} at ${site.name}`, image: s.poster, body, jsonld: eventsLd(s) });
+  page(s.url, { title: s.title, description: plain(s.summary || s.body.split("\n\n")[0]) || `${s.title} at ${site.name}`, image: posterOf(s), body, jsonld: eventsLd(s), bodyClass: "show-page" });
   if (s.perfs.length) out.set(`${s.url}calendar.ics`, ics(s.perfs.map((p) => [s, p]), `${s.title} · West High Theatre`));
 }
 
+// A plain page with a big title band.
+const pageHead = (label, title, extra = "") => `<header class="page-head"><div class="wrap"><p class="eyebrow">${esc(label)}</p><h1 class="marquee-title">${title}</h1>${extra}</div></header>`;
+
 // Season
 {
-  const body = `<section class="band"><div class="wrap">${heading("Our Season", esc(seasonName.replace(/-(\d\d)$/, "–20$1")), 1)}
-  <p class="center muted">All performances are at the ${esc(site.venue.name)}. ${(site.ticket_notes || []).map(esc).join(" ")}</p>
-  <ol class="timeline">${season.map((s) => `<li class="tl-item">${card(s)}<div class="tl-text"><p class="eyebrow">${esc(s.kind || "")}</p><h2><a href="${s.url}">${esc(s.title)}</a></h2><p class="hero-when">${esc(s.when)}</p><p>${inline(esc(s.summary || ""))}</p>${s.by ? `<p class="muted">${esc(s.by)}</p>` : ""}<p class="actions">${s.upcoming ? `<a class="btn small" href="${s.tickets}" rel="noopener">${s.camp ? "Register" : "Tickets"}</a>` : '<span class="tag">Done</span>'}<a class="btn small ghost-btn" href="${s.url}">Details</a></p></div></li>`).join("")}</ol></div></section>`;
+  const body = `${pageHead(`The ${seasonLabel(seasonName)} season`, "Our Season", `<p class="lede">Everything plays at the ${esc(site.venue.name)}. ${(site.ticket_notes || []).map(esc).join(" ")}</p>`)}
+<section class="sec paper"><div class="wrap"><ol class="playbill">${season.map((s, i) => `<li class="pb-item${s.upcoming ? "" : " done"}" style="${showVars(s)}">
+  <a class="pb-poster" href="${s.url}" tabindex="-1" aria-hidden="true">${poster(s, { cls: "poster", sizes: "(max-width: 700px) 40vw, 260px", vt: `poster-${s.slug}` })}</a>
+  <div class="pb-text"><p class="pb-no">No. ${String(i + 1).padStart(2, "0")} · ${esc(s.kind || "")}</p><h2><a href="${s.url}">${esc(s.title)}</a></h2><p class="pb-when">${esc(s.when)}</p><p>${inline(esc(s.summary || ""))}</p>${s.by ? `<p class="muted">${esc(s.by)}</p>` : ""}
+  <p class="actions">${s.upcoming ? `<a class="btn small dark" href="${s.tickets}" rel="noopener">${s.camp ? "Register" : "Tickets"}<span class="sr"> for ${esc(s.title)}</span></a>` : '<span class="tag">That’s a wrap</span>'}<a class="btn small line-dark" href="${s.url}">Details<span class="sr"> about ${esc(s.title)}</span></a></p></div>
+</li>`).join("")}</ol></div></section>`;
   page("/season/", { title: `Our Season ${seasonName}`, description: `The ${seasonName} season at West High Theatre: ${season.map((s) => s.title).join(", ")}.`, body, jsonld: season.filter((s) => s.upcoming).flatMap(eventsLd) });
 }
 
 // Tickets
 {
-  const rows = upcoming.flatMap((s) => s.perfs.filter((p) => p.end >= todayAK).map((p) => perfRow(s, p, { withShow: true })));
-  const body = `<section class="band"><div class="wrap narrow">${heading("Tickets", "Get your seats", 1)}
-  ${rows.length ? `<ul class="perfs">${rows.join("")}</ul>` : `<p class="center">Tickets for our next show go on sale soon. Check <a href="/season/">Our Season</a>.</p>`}
-  <ul class="notes">${(site.ticket_notes || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-  <div class="panel"><h2>Getting here</h2><p><b>${esc(site.venue.name)}</b>, ${esc(site.venue.also_known_as || "")}<br>${esc(site.venue.street)}, ${esc(site.venue.city)}, ${esc(site.venue.region)} ${esc(site.venue.postal)}</p><p><a class="btn small ghost-btn" href="${mapUrl()}" rel="noopener">Map and directions</a></p></div>
-  <div class="panel"><h2>Support student theatre</h2><p>Every gift to the Booster Club goes to sets, costumes, lights and student opportunities.</p><p><a class="btn small" href="${site.donate_url}" rel="noopener">Donate</a></p></div>
-  <p class="center"><a href="${site.tickets_url}" rel="noopener">See everything on our ticketing site</a></p></div></section>`;
+  const rows = upcoming.flatMap((s) => s.perfs.filter((p) => p.end >= todayAK).map((p) => stub(s, p, { withShow: true })));
+  const body = `${pageHead("Box office", "Tickets", `<p class="lede">Pick a performance and you go straight to our ticketing site.</p>`)}
+<section class="sec ink"><div class="wrap narrow">
+  ${rows.length ? `<ol class="stubs">${rows.join("")}</ol>` : `<p>Tickets for our next show go on sale soon. Check <a href="/season/">Our Season</a>.</p>`}
+  ${notes()}
+</div></section>
+<section class="sec paper"><div class="wrap cards3">
+  <div class="info"><p class="eyebrow">Getting here</p><h2>${esc(site.venue.name)}</h2><p>${esc(site.venue.also_known_as || "")}<br>${esc(site.venue.street)}, ${esc(site.venue.city)}, ${esc(site.venue.region)} ${esc(site.venue.postal)}</p><p><a class="btn small line-dark" href="${mapUrl()}" rel="noopener">Map and directions</a></p></div>
+  <div class="info"><p class="eyebrow">Never miss a show</p><h2>Season calendar</h2><p>Every show and camp in your own calendar, updated by itself.</p><p><a class="btn small line-dark" href="/calendar/">Subscribe</a></p></div>
+  <div class="info"><p class="eyebrow">Support student theatre</p><h2>Donate</h2><p>Every gift to the Booster Club goes to sets, costumes, lights and student opportunities.</p><p><a class="btn small dark" href="${site.donate_url}" rel="noopener">Donate</a></p></div>
+</div><p class="wrap center"><a href="${site.tickets_url}" rel="noopener">See everything on our ticketing site</a></p></section>`;
   page("/tickets/", { title: "Tickets", description: `Buy tickets for West High Theatre shows at the ${site.venue.name}.`, body, jsonld: upcoming.flatMap(eventsLd) });
 }
 
 // Calendar
 {
   const items = upcoming.flatMap((s) => s.perfs.filter((p) => p.end >= todayAK).map((p) => [s, p]));
-  const byMonth = Map.groupBy ? Map.groupBy(items, ([, p]) => fmt(p.start, { month: "long", year: "numeric" })) : new Map();
+  const byMonth = new Map();
+  for (const it of items) { const k = fmt(it[1].start, { month: "long", year: "numeric" }); byMonth.set(k, [...(byMonth.get(k) || []), it]); }
   const gcal = `https://calendar.google.com/calendar/embed?src=${encodeURIComponent(site.google_calendar_id)}&ctz=${encodeURIComponent(TZ)}`;
   const feed = abs("/calendar.ics").replace(/^https?:/, "webcal:");
-  const body = `<section class="band"><div class="wrap narrow">${heading("Schedule", "Calendar", 1)}
-  <div class="subscribe"><p>Get every show and camp in your own calendar. It updates by itself when dates change.</p>
-  <p class="actions"><a class="btn small" href="${feed}">Subscribe (Apple, Outlook)</a><a class="btn small ghost-btn" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(feed)}" rel="noopener">Add to Google Calendar</a></p></div>
-  ${[...byMonth].map(([m, list]) => `<h2 class="month">${m}</h2><ul class="perfs">${list.map(([s, p]) => perfRow(s, p, { withShow: true })).join("")}</ul>`).join("") || "<p>No upcoming events yet.</p>"}
-  <div class="panel"><h2>Rehearsal calendar</h2><p>Cast and crew: rehearsals and calls live on the program's Google Calendar.</p>
-  <p class="actions"><button class="btn small ghost-btn" type="button" data-embed="${esc(gcal)}">Show it here</button><a class="btn small ghost-btn" href="${esc(gcal)}" rel="noopener">Open in Google Calendar</a></p><div class="embed-slot"></div></div>
-  </div></section>`;
+  const body = `${pageHead("Schedule", "Calendar", `<p class="lede">Get every show and camp in your own calendar. It updates by itself when dates change.</p><p class="actions"><a class="btn gold" href="${feed}">Subscribe (Apple, Outlook)</a><a class="btn line" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(feed)}" rel="noopener">Add to Google Calendar</a></p>`)}
+<section class="sec ink"><div class="wrap narrow">
+  ${[...byMonth].map(([m, list]) => `<h2 class="month">${m}</h2><ol class="stubs">${list.map(([s, p]) => stub(s, p, { withShow: true })).join("")}</ol>`).join("") || "<p>No upcoming events yet.</p>"}
+</div></section>
+<section class="sec paper"><div class="wrap narrow"><div class="info"><p class="eyebrow">Cast and crew</p><h2>Rehearsal calendar</h2><p>Rehearsals and calls live on the program's Google Calendar.</p>
+  <p class="actions"><button class="btn small dark" type="button" data-embed="${esc(gcal)}">Show it here</button><a class="btn small line-dark" href="${esc(gcal)}" rel="noopener">Open in Google Calendar</a></p><div class="embed-slot"></div></div></div></section>`;
   page("/calendar/", { title: "Calendar", description: "Every West High Theatre performance and camp, with a calendar you can subscribe to.", body });
   out.set("/calendar.ics", ics(shows.flatMap((s) => s.perfs.map((p) => [s, p])), "West High Theatre"));
 }
@@ -365,25 +435,24 @@ for (const s of shows) {
 for (const slug of ["auditions", "parents"]) {
   const p = pages[slug];
   if (!p) continue;
-  const title = p.title;
-  const body = `<section class="band"><div class="wrap narrow">${heading(slug === "parents" ? "Parents" : "Audition", esc(title), 1)}<div class="prose">${md(p.body)}</div></div></section>`;
-  page(`/${slug}/`, { title, description: p.description, body });
+  const body = `${pageHead(slug === "parents" ? "Booster Club" : "Join the company", esc(p.title))}<section class="sec paper"><div class="wrap narrow prose dropcap">${md(p.body)}</div></section>`;
+  page(`/${slug}/`, { title: p.title, description: p.description, body });
 }
 
 // Past shows
 {
   const years = [...new Set(past.map((s) => s.year))];
-  const body = `<section class="band"><div class="wrap">${heading("Past Shows", "West Theater Archive", 1)}
-  ${years.map((y) => `<h2 class="month">${y}</h2><div class="grid cards">${past.filter((s) => s.year === y).map((s) => card(s)).join("")}</div>`).join("")}</div></section>`;
+  const body = `${pageHead("Curtain calls", "The West Theater Archive")}
+<section class="sec ink"><div class="wrap">${years.map((y) => `<div class="year"><h2 class="year-no">${y}</h2><div class="year-grid">${past.filter((s) => s.year === y).map((s) => `<a class="wall-item" href="${s.url}">${poster(s, { cls: "poster", sizes: "(max-width: 600px) 45vw, 240px", vt: `poster-${s.slug}` })}<span><b>${esc(s.title)}</b><small>${esc(s.kind || "")}</small></span></a>`).join("")}</div></div>`).join("")}</div></section>`;
   page("/past-shows/", { title: "West Theater Archive", description: "Past productions at West High Theatre, with photos.", body });
 }
 
 // News
 {
-  const list = news.map((x) => `<article class="post"><h2><a href="${x.url}">${esc(x.title)}</a></h2><time datetime="${x.date}">${longDate(new Date(x.date + "T12:00:00Z"))}</time><p>${esc(plain(x.body.split("\n\n")[0]))}</p></article>`).join("");
-  page("/news/", { title: "News", body: `<section class="band"><div class="wrap narrow">${heading("Latest Posts", "What's new with West High Theatre Club?", 1)}<div class="posts stack-posts">${list}</div></div></section>` });
+  const list = news.map((x) => `<article class="news-item"><time datetime="${x.date}"><b>${fmt(new Date(x.date + "T12:00:00Z"), { day: "numeric" })}</b>${fmt(new Date(x.date + "T12:00:00Z"), { month: "short", year: "numeric" })}</time><h2><a href="${x.url}">${esc(x.title)}</a></h2><p>${esc(plain(x.body.split("\n\n")[0]))}</p></article>`).join("");
+  page("/news/", { title: "News", body: `${pageHead("From the callboard", "News")}<section class="sec paper"><div class="wrap"><div class="news">${list}</div></div></section>` });
   for (const x of news) {
-    page(x.url, { title: x.title, description: plain(x.body.split("\n\n")[0]), image: x.image, body: `<article class="band"><div class="wrap narrow prose"><p class="eyebrow"><time datetime="${x.date}">${longDate(new Date(x.date + "T12:00:00Z"))}</time></p><h1>${esc(x.title)}</h1>${md(x.body)}<p><a href="/news/">All news</a></p></div></article>` });
+    page(x.url, { title: x.title, description: plain(x.body.split("\n\n")[0]), image: x.image, body: `${pageHead(longDate(new Date(x.date + "T12:00:00Z")), esc(x.title))}<article class="sec paper"><div class="wrap narrow prose">${md(x.body)}<p><a href="/news/">All news</a></p></div></article>` });
   }
   out.set("/news/feed.xml", `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0"><channel><title>${esc(site.name)}</title><link>${site.url}</link><description>${esc(site.description)}</description>
@@ -392,7 +461,7 @@ ${news.map((x) => `<item><title>${esc(x.title)}</title><link>${abs(x.url)}</link
 }
 
 // 404
-page("/404.html", { title: "Page not found", body: `<section class="band"><div class="wrap narrow center">${heading("Oops", "That page isn't on the program", 1)}<p>It may have moved when the site was rebuilt.</p><p class="actions center"><a class="btn" href="/">Home</a><a class="btn ghost-btn" href="/season/">Our Season</a></p></div></section>` });
+page("/404.html", { title: "Page not found", body: `${pageHead("404", "Line?", `<p class="lede">We went up on our lines: that page isn't on the program. It may have moved when the site was rebuilt.</p><p class="actions"><a class="btn gold" href="/">Home</a><a class="btn line" href="/season/">Our Season</a></p>`)}` });
 
 // ---------- calendars, feeds, redirects ----------
 function ics(items, name) {
@@ -446,7 +515,7 @@ function relativize(html, pagePath) {
     .replace(/(href|src)="(\/(?!\/)[^"]*)"/g, (_, a, u) => `${a}="${rel(u)}"`)
     .replace(/srcset="([^"]+)"/g, (_, s) => `srcset="${s.split(", ").map((x) => x.startsWith("/") ? rel(x.split(" ")[0]) + " " + x.split(" ")[1] : x).join(", ")}"`)
     .replace(/<script type="speculationrules">[^<]*<\/script>\n?/, "")
-    .replace("</title>", '</title>\n<meta name="claude:search" content="A preview of the rebuilt West Anchorage High School Theatre website: a dark, poster-led theatre site with the upcoming show, season, tickets, calendar, auditions, parents and past shows. Similar to a theatre company or school drama program website.">');
+    .replace("</title>", '</title>\n<meta name="claude:search" content="A preview of a design-forward West Anchorage High School Theatre website: an editorial, marquee-styled theatre site with the upcoming show, season, tickets, calendar, auditions, parents and past shows. Similar to a theatre company or school drama program website.">');
 }
 
 const unique = [...new Set(warnings)];
