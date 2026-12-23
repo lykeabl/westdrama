@@ -1,0 +1,41 @@
+# Copies the old westdrama.org WordPress uploads into this repo and makes web-sized copies.
+# Runs when the importer changes, or by hand: Actions > Import from WordPress > Run workflow.
+name: Import from WordPress
+on:
+  workflow_dispatch:
+  push:
+    branches: [new-site]
+    paths:
+      - tools/import-wordpress.mjs
+      - .github/workflows/import-wordpress.yml
+permissions:
+  contents: write
+concurrency: import-wordpress
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download pages and media
+        run: node tools/import-wordpress.mjs
+      - name: Make web-sized images (2000px max, plus 640px thumbnails)
+        run: |
+          sudo apt-get install -y -qq imagemagick webp >/dev/null 2>&1 || true
+          find public/media/wp -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) ! -name '*.thumb.*' | while read -r f; do
+            t="${f%.*}.thumb.webp"
+            [ -f "$t" ] && continue
+            mogrify -auto-orient -resize '2000x2000>' -strip -quality 84 "$f"
+            convert "$f" -resize '640x640>' -quality 78 "$t"
+          done
+      - name: Commit
+        run: |
+          git config user.name "westdrama importer"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A import public/media
+          git diff --cached --quiet && echo "nothing new" && exit 0
+          git commit -m "Import media and page text from westdrama.org"
+          git push
